@@ -36,6 +36,13 @@ pip3 install -U pip
 pip3 install ansible
 ```
 
+##### Install Ansible collection
+
+The playbook uses `community.docker` for Docker Compose v2:
+```bash
+ansible-galaxy collection install community.docker
+```
+
 #### Deploy
 ```bash
 # Edit run_playbook.sh with your variables
@@ -50,6 +57,9 @@ vim run_playbook.sh
 
 #### Requirements
 You need to install Terraform on your computer
+
+Lightsail deploys Ubuntu 26.04 by default (`ubuntu_26_04` blueprint). Supported
+blueprints are validated in `terraform/aws/lightsail/lightsail.tf`.
 
 
 #### Deploy 

@@ -9,11 +9,16 @@ TROJAN_GO_PASS="${trojan_go_password}"
 PLAYBOOK_BRANCH="main"
 
 # minimum setup
-apt-get update  >> /opt/setup.log
-apt-get install --no-install-recommends -y \
-    ansible \
-    curl \
-    tree  >> /opt/setup.log
+apt-get update >> /opt/setup.log 2>&1
+if ! apt-get install --no-install-recommends -y ansible curl tree >> /opt/setup.log 2>&1; then
+    echo "ansible package unavailable, falling back to ansible-core" >> /opt/setup.log
+    apt-get install --no-install-recommends -y ansible-core curl tree >> /opt/setup.log 2>&1
+fi
+
+# Ensure the community.docker collection is available for the playbook
+if ! ansible-doc community.docker.docker_compose_v2 >/dev/null 2>&1; then
+    ansible-galaxy collection install community.docker >> /opt/setup.log 2>&1
+fi
 
 echo "PUBLIC_IP=$PUBLIC_IP" >> /opt/setup.log
 
@@ -23,18 +28,29 @@ curl -v "https://dynamicdns.park-your-domain.com/update?host=$SUBDOMAIN&domain=$
 
 # Download Playbook
 curl \
-    -L https://gitlab.com/feifeel/stargate/-/raw/$PLAYBOOK_BRANCH/ansible/stargate_playbook.yml \
-    -o /opt/stargate_playbook.yml  >> /opt/setup.log 
+    -L https://raw.githubusercontent.com/xuduodream/stargate/$PLAYBOOK_BRANCH/ansible/stargate_playbook.yml \
+    -o /opt/stargate_playbook.yml  >> /opt/setup.log
 
 
 cat /opt/stargate_playbook.yml >> /opt/setup.log
 
-ansible-playbook --connection=local --inventory '127.0.0.1,' --limit 127.0.0.1 --extra-vars "username=$USERNAME domain_name=$DOMAIN subdomain_name=$SUBDOMAIN public_ip=$PUBLIC_IP namecheap_ddns_password=$NC_DDNS_PASS trojan_go_password=$TROJAN_GO_PASS" /opt/stargate_playbook.yml  >> /opt/setup.log
+ansible-playbook --connection=local --inventory '127.0.0.1,' --limit 127.0.0.1 --extra-vars "username=$USERNAME domain_name=$DOMAIN subdomain_name=$SUBDOMAIN public_ip=$PUBLIC_IP namecheap_ddns_password=$NC_DDNS_PASS trojan_go_password=$TROJAN_GO_PASS" /opt/stargate_playbook.yml >> /opt/setup.log 2>&1
+ANSIBLE_RC=$?
+echo "ansible-playbook exit code: $ANSIBLE_RC" >> /opt/setup.log
+if [ "$ANSIBLE_RC" -ne 0 ]; then
+    echo "Setup failed during ansible-playbook (exit $ANSIBLE_RC). See /opt/setup.log." >&2
+    exit "$ANSIBLE_RC"
+fi
 
+# Point the legacy docker-compose command at the Compose v2 plugin
+COMPOSE_PLUGIN=$(dpkg -L docker-compose-plugin 2>/dev/null | grep -m1 '/docker-compose$' || true)
+if [ -n "$COMPOSE_PLUGIN" ] && [ ! -e /usr/local/bin/docker-compose ]; then
+    ln -sf "$COMPOSE_PLUGIN" /usr/local/bin/docker-compose >> /opt/setup.log 2>&1
+fi
 
 echo "sleep 20" >> /opt/setup.log
 sleep 20
-docker ps >> /opt/setup.log
+docker ps >> /opt/setup.log 2>&1
 
 
 
@@ -90,18 +106,18 @@ echo "echo ''" >> $START_SCRIPT
 
 echo 'echo "--------------- Restart Trojan Caddy ------------"
 cd /opt/trojan-go-caddy
-docker-compose -f docker-compose_trojan-go.yml down
+docker compose -f docker-compose_trojan-go.yml down
 sleep 5
-docker-compose -f docker-compose_trojan-go.yml up -d
+docker compose -f docker-compose_trojan-go.yml up -d
 sleep 10
-docker-compose -f docker-compose_trojan-go.yml ps' >> $START_SCRIPT
+docker compose -f docker-compose_trojan-go.yml ps' >> $START_SCRIPT
 echo ""
 
 echo "$START_SCRIPT content" >> /opt/setup.log
 cat $START_SCRIPT >> /opt/setup.log
 echo "" >> /opt/setup.log
 
-chmod +x $START_SCRIPT
+chmod 700 $START_SCRIPT
 
 
 

@@ -12,19 +12,45 @@
       wait_for_connection:
         timeout: 300
 
-    - name: Add Docker GPG apt Key
-      apt_key:
+    - name: Verify community.docker collection is available
+      ansible.builtin.command: ansible-doc community.docker.docker_compose_v2
+      delegate_to: localhost
+      become: false
+      register: community_docker_doc
+      changed_when: false
+      failed_when: false
+      tags:
+        - docker
+
+    - name: Fail if community.docker collection is missing
+      ansible.builtin.assert:
+        that: community_docker_doc.rc == 0
+        fail_msg: "community.docker collection is required on the Ansible controller. Install it with: ansible-galaxy collection install community.docker"
+      tags:
+        - docker
+
+    - name: Create apt keyrings directory
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        mode: "0755"
+      tags:
+        - docker
+
+    - name: Add Docker GPG key
+      ansible.builtin.get_url:
         url: https://download.docker.com/linux/ubuntu/gpg
-        state: present
-      tags: 
+        dest: /etc/apt/keyrings/docker.asc
+        mode: "0644"
+      tags:
         - docker
 
     - name: Add Docker Repository
-      apt_repository:
-        repo: deb https://download.docker.com/linux/ubuntu focal stable
+      ansible.builtin.apt_repository:
+        repo: "deb [signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu {{ ansible_distribution_release }} stable"
         state: present
         update_cache: yes
-      tags: 
+      tags:
         - docker
 
     - name: Install required system packages
@@ -46,6 +72,7 @@
         - htop
         - python3-pip
         - python3
+        - bind9-dnsutils
         - tree
         state: latest
         update_cache: yes
@@ -121,19 +148,10 @@
       tags:
         - docker
 
-    - name: Install Python Docker Module for Ansible
-      pip:
-        name: 
-          - docker==6.1.3
-          - docker-compose==1.29.2
-          - requests==2.31.0
-      tags:
-        - docker
-
     - name: Trojan Go Down
-      docker_compose:
+      community.docker.docker_compose_v2:
         project_src: /opt/trojan-go-caddy
-        files: 
+        files:
           - docker-compose_trojan-go.yml
         state: absent
       tags:
@@ -168,9 +186,9 @@
 
 
     - name: Trojan Go Up
-      docker_compose:
+      community.docker.docker_compose_v2:
         project_src: /opt/trojan-go-caddy
-        files: 
+        files:
           - docker-compose_trojan-go.yml
         state: present
       tags:

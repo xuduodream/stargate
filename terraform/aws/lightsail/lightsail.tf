@@ -22,6 +22,7 @@ variable "regions" {
         japan = "ap-northeast-1"
         korea = "ap-northeast-2"
         india = "ap-south-1"
+        france = "eu-west-3"
     }
 }
 
@@ -52,10 +53,14 @@ variable "instance_customizable_name" {
 }
 
 variable "machine_config" {
-    type = map
+    type = map(string)
     default = {
-        os = "ubuntu_22_04"
+        os = "ubuntu_26_04"
         nonroot_username = "ubuntu"
+    }
+    validation {
+        condition     = contains(["ubuntu_22_04", "ubuntu_24_04", "ubuntu_26_04"], var.machine_config["os"])
+        error_message = "Unsupported Lightsail blueprint."
     }
 }
 
