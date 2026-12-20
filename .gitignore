@@ -1,0 +1,9 @@
+**/terraform.tfstate
+**/terraform.tfstate.backup
+**/.terraform.lock.hcl
+**/.terraform/
+**/sg*.tfvars
+**/run_playbook_sg*.sh
+**/.git_token
+.DS_Store
+test*
