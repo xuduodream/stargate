@@ -58,7 +58,7 @@ vim run_playbook.sh
 #### Requirements
 You need to install Terraform on your computer
 
-Lightsail deploys Ubuntu 26.04 by default (`ubuntu_26_04` blueprint). Supported
+Lightsail deploys Ubuntu 24.04 by default (`ubuntu_24_04` blueprint). Supported
 blueprints are validated in `terraform/aws/lightsail/lightsail.tf`.
 
 

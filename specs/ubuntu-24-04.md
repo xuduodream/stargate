@@ -212,13 +212,72 @@ Paths: `terraform/aws/lightsail/`, `terraform/aws/ec2/`, `terraform/gcp/gce/`,
 | R4 | N/A | Verified tfvars does not override `machine_config`. |
 | R5, R6 | Done | Docker repo suite now `{{ ansible_distribution_release }}`; keyring via `/etc/apt/keyrings/docker.asc` + `signed-by`. |
 | R7 | Done | pip task removed. |
-| R8 | Done | Both compose tasks use `community.docker.docker_compose_v2`. |
+| R8 | Done | Both compose tasks use `community.docker.docker_compose_v2`; playbook strips the obsolete top-level `version:` key from `docker-compose_trojan-go.yml` after checkout (Compose v2 writes a warning to stderr and the module fails on stderr despite rc 0). |
 | R9 | Done | Playbook asserts collection via `ansible-doc` delegated to localhost; cloud-init installs collection if missing; README documents `ansible-galaxy collection install community.docker`. |
 | R10 | Done | `bind9-dnsutils` added. |
 | R11 | Done | Template creates `/usr/local/bin/docker-compose` symlink to Compose v2 plugin after playbook. |
 | R12 | Done | Falls back to `ansible-core` if `ansible` apt package unavailable; installs `community.docker` if `ansible-doc` cannot resolve it. |
 | R13 | Done | Reboot script uses `docker compose -f ...`; created with `chmod 700`. |
 | R14 | Done | `ansible-playbook` exit code logged; script exits non-zero on failure. |
+| R15 | Done | Playbook strips obsolete top-level `version:` key from the external compose file after checkout (see §11). |
 | §7 EC2/GCP | Not started | Separate change per spec. |
 
 The `.tftpl` files are symlinks to `terraform/scripts/setup_ubuntu.sh` (single source); playbook URL now points to `https://raw.githubusercontent.com/xuduodream/stargate/$PLAYBOOK_BRANCH/ansible/stargate_playbook.yml`; HCL validated; playbook YAML parsed; template passes `bash -n`.
+
+## 11. Follow-up fix: Compose v2 warning fails `docker_compose_v2` (2026-12-20)
+
+### Symptom
+After switching from the legacy `docker_compose` module to
+`community.docker.docker_compose_v2` (R8), the "Trojan Go Down" task fails although
+`docker compose down` exits 0:
+
+```
+"cmd": "/usr/bin/docker compose ... --file docker-compose_trojan-go.yml down --",
+"rc": 0,
+"msg": "General error: time=... level=warning msg=\"/opt/trojan-go-caddy/docker-compose_trojan-go.yml: the attribute `version` is obsolete, it will be ignored, please remove it to avoid potential confusion\""
+```
+
+### Root cause
+- The external compose file `gitlab.com/feifeel/trojan-go-caddy`
+  (`docker-compose_trojan-go.yml`) starts with a legacy top-level `version: '3'` key.
+- Docker Compose v2 writes the deprecation warning to **stderr** but exits 0.
+- `community.docker.docker_compose_v2` treats non-empty stderr as a fatal error
+  ("General error: …"), unlike the legacy v1 module which ignored warnings.
+- The same warning would also fail the "Trojan Go Up" task.
+
+### Requirement R15
+The playbook must remove the top-level `version:` attribute from
+`/opt/trojan-go-caddy/docker-compose_trojan-go.yml` after the repository checkout and
+before any `docker_compose_v2` task, so Compose v2 produces no warning on stderr.
+The task must be idempotent and safe if the key is already absent.
+
+### Implementation
+- Task `Remove obsolete version attribute from compose file` added after `Git checkout`
+  in `ansible/stargate_playbook.yml`:
+  ```yaml
+  - name: Remove obsolete version attribute from compose file
+    ansible.builtin.lineinfile:
+      path: /opt/trojan-go-caddy/docker-compose_trojan-go.yml
+      regexp: '^version\s*:'
+      state: absent
+    tags:
+      - trojan
+      - docker-compose
+  ```
+- Upstream recommendation: delete `version: '3'` from `docker-compose_trojan-go.yml` in
+  the trojan-go-caddy repository so the workaround can eventually be removed.
+- Note: configure scripts (`configure_trojan-go.sh`, `configure_namecheap_dns.sh`) were
+  checked and do not rewrite the compose file.
+
+### Acceptance criteria
+1. After `Git checkout`, `grep -c '^version' /opt/trojan-go-caddy/docker-compose_trojan-go.yml` returns `0`.
+2. `docker compose -f docker-compose_trojan-go.yml config` produces no output on stderr.
+3. Both "Trojan Go Down" and "Trojan Go Up" tasks succeed; playbook recap shows `failed=0`.
+4. Compose containers are running and reboot service restarts them.
+
+### Residual risk
+`docker_compose_v2` fails on *any* stderr output from Compose v2, even with rc 0. If the
+external compose file later introduces another deprecated key that triggers a warning,
+the module will fail again; remedy is removing the deprecated key, or replacing the
+module with `ansible.builtin.command` tasks around `docker compose` that do not treat
+stderr as fatal.

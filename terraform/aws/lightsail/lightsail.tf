@@ -55,7 +55,7 @@ variable "instance_customizable_name" {
 variable "machine_config" {
     type = map(string)
     default = {
-        os = "ubuntu_26_04"
+        os = "ubuntu_24_04"
         nonroot_username = "ubuntu"
     }
     validation {

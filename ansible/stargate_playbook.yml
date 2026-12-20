@@ -92,6 +92,15 @@
       tags:
         - trojan
 
+    - name: Remove obsolete version attribute from compose file
+      ansible.builtin.lineinfile:
+        path: /opt/trojan-go-caddy/docker-compose_trojan-go.yml
+        regexp: '^version\s*:'
+        state: absent
+      tags:
+        - trojan
+        - docker-compose
+
     - name: Create debug.log
       ansible.builtin.file:
         path: /opt/debug.log
