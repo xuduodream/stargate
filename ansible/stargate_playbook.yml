@@ -85,7 +85,7 @@
 
     - name: Git checkout
       ansible.builtin.git:
-        repo: 'https://gitlab.com/feifeel/trojan-go-caddy.git'
+        repo: 'https://github.com/xuduodream/trojan-go-caddy.git'
         dest: /opt/trojan-go-caddy
         version: main
         clone: yes

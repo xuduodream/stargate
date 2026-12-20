@@ -238,7 +238,7 @@ After switching from the legacy `docker_compose` module to
 ```
 
 ### Root cause
-- The external compose file `gitlab.com/feifeel/trojan-go-caddy`
+- The external compose file `github.com/xuduodream/trojan-go-caddy`
   (`docker-compose_trojan-go.yml`) starts with a legacy top-level `version: '3'` key.
 - Docker Compose v2 writes the deprecation warning to **stderr** but exits 0.
 - `community.docker.docker_compose_v2` treats non-empty stderr as a fatal error
